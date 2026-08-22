@@ -1,18 +1,58 @@
 import { useEffect, useState } from "react";
 
 function Attendance() {
-    const [attendance, setAttendance] = useState([]);
+    const user = JSON.parse(localStorage.getItem("user"));
+
+    const [today, setToday] = useState(null);
+    const [history, setHistory] = useState([]);
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
     const [error, setError] = useState("");
-    const [message, setMessage] = useState("");
 
     const token = localStorage.getItem("token");
+
+    const getResponse = async (response) => {
+        const text = await response.text();
+
+        let data;
+
+        try {
+            data = text ? JSON.parse(text) : {};
+        } catch {
+            throw new Error(
+                `Server returned an invalid response (${response.status})`
+            );
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                data.message || `Request failed (${response.status})`
+            );
+        }
+
+        return data;
+    };
 
     const loadAttendance = async () => {
         try {
             setLoading(true);
             setError("");
+
+            if (user?.role === "HR") {
+                const response = await fetch(
+                    "http://localhost:3000/api/attendance/all",
+                    {
+                        headers: {
+                            Authorization: `Bearer ${token}`
+                        }
+                    }
+                );
+
+                const data = await getResponse(response);
+
+                setHistory(data.attendance || []);
+                return;
+            }
 
             const response = await fetch(
                 "http://localhost:3000/api/attendance/me",
@@ -23,17 +63,24 @@ function Attendance() {
                 }
             );
 
-            const data = await response.json();
+            const data = await getResponse(response);
 
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Failed to load attendance"
-                );
-            }
+            const records = data.attendance || [];
 
-            setAttendance(data.attendance || []);
+            setHistory(records);
+
+            const todayDate = new Date()
+                .toISOString()
+                .split("T")[0];
+
+            const todayRecord = records.find(
+                (record) => record.date === todayDate
+            );
+
+            setToday(todayRecord || null);
 
         } catch (err) {
+            console.error(err);
             setError(err.message);
         } finally {
             setLoading(false);
@@ -44,341 +91,302 @@ function Attendance() {
         loadAttendance();
     }, []);
 
-    // ================================
-    // CHECK IN
-    // ================================
-
-    const handleCheckIn = async () => {
+    const checkIn = async () => {
         try {
             setActionLoading(true);
             setError("");
-            setMessage("");
 
             const response = await fetch(
                 "http://localhost:3000/api/attendance/check-in",
                 {
                     method: "POST",
                     headers: {
-                        Authorization: `Bearer ${token}`
+                        Authorization: `Bearer ${token}`,
+                        "Content-Type": "application/json"
                     }
                 }
             );
 
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Check-in failed"
-                );
-            }
-
-            setMessage("Checked in successfully.");
+            await getResponse(response);
 
             await loadAttendance();
 
         } catch (err) {
+            console.error(err);
             setError(err.message);
         } finally {
             setActionLoading(false);
         }
     };
 
-    // ================================
-    // CHECK OUT
-    // ================================
-
-    const handleCheckOut = async () => {
+    const checkOut = async () => {
         try {
             setActionLoading(true);
             setError("");
-            setMessage("");
 
             const response = await fetch(
                 "http://localhost:3000/api/attendance/check-out",
                 {
                     method: "POST",
                     headers: {
-                        Authorization: `Bearer ${token}`
+                        Authorization: `Bearer ${token}`,
+                        "Content-Type": "application/json"
                     }
                 }
             );
 
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Check-out failed"
-                );
-            }
-
-            setMessage("Checked out successfully.");
+            await getResponse(response);
 
             await loadAttendance();
 
         } catch (err) {
+            console.error(err);
             setError(err.message);
         } finally {
             setActionLoading(false);
         }
     };
 
-    // ================================
-    // DATE
-    // ================================
+    const formatTime = (value) => {
+        if (!value) return "—";
 
-    const formatDate = (date) => {
-        if (!date) return "-";
-
-        return new Date(`${date}T00:00:00`)
-            .toLocaleDateString();
+        return new Date(value).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+        });
     };
 
-    // ================================
-    // TIME
-    // ================================
+    const formatDate = (value) => {
+        if (!value) return "—";
 
-    const formatTime = (time) => {
-        if (!time) return "-";
+        return new Date(value + "T00:00:00").toLocaleDateString();
+    };
 
-        return new Date(time).toLocaleTimeString(
-            [],
-            {
-                hour: "2-digit",
-                minute: "2-digit"
-            }
+    if (loading) {
+        return (
+            <div className="attendance-page">
+                <h1>Attendance</h1>
+                <p>Loading attendance...</p>
+            </div>
         );
-    };
-
-    // Today's attendance
-    const today = new Date()
-        .toISOString()
-        .split("T")[0];
-
-    const todayAttendance = attendance.find(
-        (record) => record.date === today
-    );
-
-    const checkedIn =
-        todayAttendance?.check_in;
-
-    const checkedOut =
-        todayAttendance?.check_out;
+    }
 
     return (
-        <div className="dashboard">
+        <div className="attendance-page">
 
-            {/* Heading */}
-
-            <div className="page-heading">
-                <h1>Attendance</h1>
-
-                <p>
-                    Track your daily attendance
-                    and working hours.
-                </p>
+            <div className="attendance-header">
+                <div>
+                    <h1>Attendance</h1>
+                    <p>
+                        {user?.role === "HR"
+                            ? "View employee attendance records."
+                            : "Track your daily attendance and working hours."}
+                    </p>
+                </div>
             </div>
 
-
-            {/* Messages */}
-
-            {message && (
-                <div className="timeoff-success">
-                    {message}
-                </div>
-            )}
-
             {error && (
-                <div className="error-message">
+                <div className="attendance-error">
                     {error}
                 </div>
             )}
 
+            {/* ================= EMPLOYEE VIEW ================= */}
 
-            {/* Today's Attendance */}
+            {user?.role !== "HR" && (
+                <>
+                    <div className="today-attendance-card">
 
-            <div className="welcome-card attendance-today">
+                        <div>
+                            <h2>Today's Attendance</h2>
 
-                <div>
-                    <h2>
-                        Today's Attendance
-                    </h2>
+                            <p className="attendance-date">
+                                {new Date().toLocaleDateString([], {
+                                    weekday: "long",
+                                    year: "numeric",
+                                    month: "long",
+                                    day: "numeric"
+                                })}
+                            </p>
+                        </div>
 
-                    <p>
-                        {today}
-                    </p>
-                </div>
-
-
-                <div className="attendance-actions">
-
-                    {!checkedIn && (
-                        <button
-                            className="success-button"
-                            onClick={handleCheckIn}
-                            disabled={actionLoading}
-                        >
-                            {actionLoading
-                                ? "Processing..."
-                                : "Check In"}
-                        </button>
-                    )}
-
-
-                    {checkedIn && !checkedOut && (
-                        <button
-                            className="primary-button"
-                            onClick={handleCheckOut}
-                            disabled={actionLoading}
-                        >
-                            {actionLoading
-                                ? "Processing..."
-                                : "Check Out"}
-                        </button>
-                    )}
-
-
-                    {checkedIn && checkedOut && (
-                        <span className="attendance-complete">
-                            Attendance Completed
-                        </span>
-                    )}
-
-                </div>
-
-            </div>
-
-
-            {/* Today's Summary */}
-
-            {todayAttendance && (
-                <div className="dashboard-grid">
-
-                    <div className="dashboard-card">
-                        <h3>Status</h3>
-
-                        <p>
-                            {todayAttendance.status}
-                        </p>
-                    </div>
-
-                    <div className="dashboard-card">
-                        <h3>Check In</h3>
-
-                        <p>
-                            {formatTime(
-                                todayAttendance.check_in
+                        <div className="attendance-status">
+                            {!today && (
+                                <span className="status-badge not-checked">
+                                    NOT CHECKED IN
+                                </span>
                             )}
-                        </p>
-                    </div>
 
-                    <div className="dashboard-card">
-                        <h3>Check Out</h3>
-
-                        <p>
-                            {formatTime(
-                                todayAttendance.check_out
+                            {today && !today.check_out && (
+                                <span className="status-badge working">
+                                    WORKING
+                                </span>
                             )}
-                        </p>
+
+                            {today?.check_out && (
+                                <span className="status-badge completed">
+                                    COMPLETED
+                                </span>
+                            )}
+                        </div>
+
                     </div>
+
+                    <div className="attendance-grid">
+
+                        <div className="attendance-card">
+                            <h3>Status</h3>
+                            <strong>
+                                {today?.status || "NOT PRESENT"}
+                            </strong>
+                        </div>
+
+                        <div className="attendance-card">
+                            <h3>Check In</h3>
+                            <strong>
+                                {formatTime(today?.check_in)}
+                            </strong>
+                        </div>
+
+                        <div className="attendance-card">
+                            <h3>Check Out</h3>
+                            <strong>
+                                {formatTime(today?.check_out)}
+                            </strong>
+                        </div>
+
+                    </div>
+
+                    {/* ACTION BUTTONS */}
+
+                    {!today && (
+                        <div className="attendance-action-card">
+                            <h2>Start Your Workday</h2>
+                            <p>
+                                Check in when you start working.
+                            </p>
+
+                            <button
+                                className="attendance-button"
+                                onClick={checkIn}
+                                disabled={actionLoading}
+                            >
+                                {actionLoading
+                                    ? "Checking In..."
+                                    : "Check In"}
+                            </button>
+                        </div>
+                    )}
+
+                    {today && !today.check_out && (
+                        <div className="attendance-action-card">
+                            <h2>You're currently checked in</h2>
+
+                            <p>
+                                Checked in at{" "}
+                                <strong>
+                                    {formatTime(today.check_in)}
+                                </strong>
+                            </p>
+
+                            <button
+                                className="checkout-button"
+                                onClick={checkOut}
+                                disabled={actionLoading}
+                            >
+                                {actionLoading
+                                    ? "Checking Out..."
+                                    : "Check Out"}
+                            </button>
+                        </div>
+                    )}
+
+                    {today?.check_out && (
+                        <div className="attendance-complete">
+                            Attendance completed for today.
+                        </div>
+                    )}
+
+                    {/* Employee should NOT see history */}
+                </>
+            )}
+
+            {/* ================= HR VIEW ================= */}
+
+            {user?.role === "HR" && (
+                <div className="attendance-history-card">
+
+                    <div className="history-header">
+                        <div>
+                            <h2>Attendance History</h2>
+                            <p>
+                                Employee attendance records
+                            </p>
+                        </div>
+                    </div>
+
+                    {history.length === 0 ? (
+                        <div className="empty-state">
+                            No attendance records found.
+                        </div>
+                    ) : (
+                        <div className="attendance-table-wrapper">
+                            <table className="attendance-table">
+
+                                <thead>
+                                    <tr>
+                                        <th>Employee</th>
+                                        <th>Email</th>
+                                        <th>Date</th>
+                                        <th>Check In</th>
+                                        <th>Check Out</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    {history.map((record) => (
+                                        <tr key={record.id}>
+
+                                            <td>
+                                                <strong>
+                                                    {record.first_name}{" "}
+                                                    {record.last_name}
+                                                </strong>
+                                            </td>
+
+                                            <td>
+                                                {record.email}
+                                            </td>
+
+                                            <td>
+                                                {formatDate(record.date)}
+                                            </td>
+
+                                            <td>
+                                                {formatTime(record.check_in)}
+                                            </td>
+
+                                            <td>
+                                                {formatTime(record.check_out)}
+                                            </td>
+
+                                            <td>
+                                                <span className="table-status">
+                                                    {record.status}
+                                                </span>
+                                            </td>
+
+                                        </tr>
+                                    ))}
+                                </tbody>
+
+                            </table>
+                        </div>
+                    )}
 
                 </div>
             )}
-
-
-            {/* Attendance History */}
-
-            <div className="welcome-card">
-
-                <h2>
-                    Attendance History
-                </h2>
-
-                {loading ? (
-
-                    <p>
-                        Loading attendance...
-                    </p>
-
-                ) : attendance.length === 0 ? (
-
-                    <div className="empty-state">
-
-                        <h3>
-                            No attendance records
-                        </h3>
-
-                        <p>
-                            Your attendance records
-                            will appear here.
-                        </p>
-
-                    </div>
-
-                ) : (
-
-                    <div className="table-container">
-
-                        <table>
-
-                            <thead>
-
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Check In</th>
-                                    <th>Check Out</th>
-                                    <th>Status</th>
-                                </tr>
-
-                            </thead>
-
-                            <tbody>
-
-                                {attendance.map(
-                                    (record) => (
-
-                                    <tr key={record.id}>
-
-                                        <td>
-                                            {formatDate(
-                                                record.date
-                                            )}
-                                        </td>
-
-                                        <td>
-                                            {formatTime(
-                                                record.check_in
-                                            )}
-                                        </td>
-
-                                        <td>
-                                            {formatTime(
-                                                record.check_out
-                                            )}
-                                        </td>
-
-                                        <td>
-                                            <span
-                                                className={`timeoff-status ${
-                                                    record.status.toLowerCase()
-                                                }`}
-                                            >
-                                                {record.status}
-                                            </span>
-                                        </td>
-
-                                    </tr>
-
-                                ))}
-
-                            </tbody>
-
-                        </table>
-
-                    </div>
-
-                )}
-
-            </div>
 
         </div>
     );

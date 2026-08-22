@@ -4,6 +4,7 @@ function Layout() {
     const navigate = useNavigate();
 
     const user = JSON.parse(localStorage.getItem("user"));
+    const isHR = user?.role === "HR";
 
     const handleLogout = () => {
         localStorage.removeItem("token");
@@ -13,10 +14,11 @@ function Layout() {
 
     return (
         <div className="app-layout">
-            
+
             {/* Sidebar */}
             <aside className="sidebar">
 
+                {/* Brand */}
                 <div className="brand">
                     <div className="brand-logo">
                         D
@@ -28,25 +30,36 @@ function Layout() {
                     </div>
                 </div>
 
+                {/* Navigation */}
                 <nav className="navigation">
 
                     <NavLink to="/dashboard">
                         Dashboard
                     </NavLink>
 
-                    <NavLink to="/employees">
-                        Employees
-                    </NavLink>
+                    {isHR && (
+                        <NavLink to="/employees">
+                            Employees
+                        </NavLink>
+                    )}
 
                     <NavLink to="/attendance">
                         Attendance
                     </NavLink>
 
-                    <NavLink to="/time-off">
-                        Time Off
-                    </NavLink>
+                    {!isHR && (
+                        <NavLink to="/time-off">
+                            Time Off
+                        </NavLink>
+                    )}
 
-                    {user?.role === "HR" && (
+                    {isHR && (
+                        <NavLink to="/hr/timeoff">
+                            Leave Requests
+                        </NavLink>
+                    )}
+
+                    {isHR && (
                         <NavLink to="/salary">
                             Salary
                         </NavLink>
@@ -54,6 +67,7 @@ function Layout() {
 
                 </nav>
 
+                {/* Logout */}
                 <button
                     className="logout-button"
                     onClick={handleLogout}
@@ -66,6 +80,7 @@ function Layout() {
             {/* Main content */}
             <main className="main-content">
 
+                {/* Top bar */}
                 <header className="topbar">
 
                     <div>
@@ -92,6 +107,7 @@ function Layout() {
 
                 </header>
 
+                {/* Page */}
                 <section className="page-content">
                     <Outlet />
                 </section>

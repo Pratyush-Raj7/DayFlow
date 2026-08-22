@@ -1,15 +1,24 @@
 const express = require("express");
-
 const db = require("../database");
 const { authenticateToken } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
 
-// Check in
+// ==========================================
+// EMPLOYEE - CHECK IN
+// ==========================================
+
 router.post("/check-in", authenticateToken, (req, res) => {
     try {
-        // Find employee belonging to logged-in user
+
+        if (req.user.role === "HR") {
+            return res.status(403).json({
+                success: false,
+                message: "HR users do not check in"
+            });
+        }
+
         const employee = db
             .prepare(`
                 SELECT id
@@ -25,30 +34,28 @@ router.post("/check-in", authenticateToken, (req, res) => {
             });
         }
 
-        // Get today's date
-        const today = new Date().toISOString().split("T")[0];
+        const today = new Date()
+            .toISOString()
+            .split("T")[0];
 
-        // Check whether attendance already exists
-        const existingAttendance = db
+        const existing = db
             .prepare(`
-                SELECT id, check_in, check_out, status
+                SELECT *
                 FROM attendance
-                WHERE employee_id = ? AND date = ?
+                WHERE employee_id = ?
+                AND date = ?
             `)
             .get(employee.id, today);
 
-        if (existingAttendance) {
+        if (existing) {
             return res.status(409).json({
                 success: false,
-                message: "Attendance already recorded for today",
-                attendance: existingAttendance
+                message: "Attendance already recorded for today"
             });
         }
 
-        // Current time
         const now = new Date().toISOString();
 
-        // Create attendance record
         const result = db
             .prepare(`
                 INSERT INTO attendance (
@@ -57,22 +64,18 @@ router.post("/check-in", authenticateToken, (req, res) => {
                     check_in,
                     status
                 )
-                VALUES (?, ?, ?, ?)
+                VALUES (?, ?, ?, 'PRESENT')
             `)
             .run(
                 employee.id,
                 today,
-                now,
-                "PRESENT"
+                now
             );
 
         res.status(201).json({
             success: true,
             message: "Checked in successfully",
-            attendanceId: result.lastInsertRowid,
-            date: today,
-            checkIn: now,
-            status: "PRESENT"
+            attendanceId: result.lastInsertRowid
         });
 
     } catch (error) {
@@ -86,10 +89,20 @@ router.post("/check-in", authenticateToken, (req, res) => {
 });
 
 
-// Check out
+// ==========================================
+// EMPLOYEE - CHECK OUT
+// ==========================================
+
 router.post("/check-out", authenticateToken, (req, res) => {
     try {
-        // Find employee belonging to logged-in user
+
+        if (req.user.role === "HR") {
+            return res.status(403).json({
+                success: false,
+                message: "HR users do not check out"
+            });
+        }
+
         const employee = db
             .prepare(`
                 SELECT id
@@ -105,15 +118,16 @@ router.post("/check-out", authenticateToken, (req, res) => {
             });
         }
 
-        // Get today's date
-        const today = new Date().toISOString().split("T")[0];
+        const today = new Date()
+            .toISOString()
+            .split("T")[0];
 
-        // Find today's attendance
         const attendance = db
             .prepare(`
-                SELECT id, check_in, check_out, status
+                SELECT *
                 FROM attendance
-                WHERE employee_id = ? AND date = ?
+                WHERE employee_id = ?
+                AND date = ?
             `)
             .get(employee.id, today);
 
@@ -124,13 +138,6 @@ router.post("/check-out", authenticateToken, (req, res) => {
             });
         }
 
-        if (!attendance.check_in) {
-            return res.status(400).json({
-                success: false,
-                message: "Check-in time is missing"
-            });
-        }
-
         if (attendance.check_out) {
             return res.status(409).json({
                 success: false,
@@ -138,24 +145,20 @@ router.post("/check-out", authenticateToken, (req, res) => {
             });
         }
 
-        // Current time
         const now = new Date().toISOString();
 
-        // Update checkout time
         db.prepare(`
             UPDATE attendance
             SET check_out = ?
             WHERE id = ?
-        `).run(now, attendance.id);
+        `).run(
+            now,
+            attendance.id
+        );
 
         res.json({
             success: true,
-            message: "Checked out successfully",
-            attendanceId: attendance.id,
-            date: today,
-            checkIn: attendance.check_in,
-            checkOut: now,
-            status: attendance.status
+            message: "Checked out successfully"
         });
 
     } catch (error) {
@@ -169,10 +172,20 @@ router.post("/check-out", authenticateToken, (req, res) => {
 });
 
 
-// Get my attendance
+// ==========================================
+// EMPLOYEE - GET MY ATTENDANCE
+// ==========================================
+
 router.get("/me", authenticateToken, (req, res) => {
     try {
-        // Find employee belonging to logged-in user
+
+        if (req.user.role === "HR") {
+            return res.status(403).json({
+                success: false,
+                message: "HR should use the attendance history endpoint"
+            });
+        }
+
         const employee = db
             .prepare(`
                 SELECT id
@@ -201,6 +214,63 @@ router.get("/me", authenticateToken, (req, res) => {
                 ORDER BY date DESC
             `)
             .all(employee.id);
+
+        res.json({
+            success: true,
+            attendance
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+});
+
+
+// ==========================================
+// HR - GET ALL ATTENDANCE
+// ==========================================
+
+router.get("/all", authenticateToken, (req, res) => {
+    try {
+
+        if (req.user.role !== "HR") {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied"
+            });
+        }
+
+        const attendance = db
+            .prepare(`
+                SELECT
+                    a.id,
+                    a.date,
+                    a.check_in,
+                    a.check_out,
+                    a.status,
+
+                    e.employee_id,
+                    e.first_name,
+                    e.last_name,
+
+                    u.email
+
+                FROM attendance a
+
+                JOIN employees e
+                    ON a.employee_id = e.id
+
+                JOIN users u
+                    ON e.user_id = u.id
+
+                ORDER BY a.date DESC, a.check_in DESC
+            `)
+            .all();
 
         res.json({
             success: true,

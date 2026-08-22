@@ -15,7 +15,7 @@ function HRTimeoff() {
             setError("");
 
             const response = await fetch(
-                "http://localhost:3000/api/timeoff",
+                "http://localhost:3000/api/timeoff/all",
                 {
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -27,13 +27,14 @@ function HRTimeoff() {
 
             if (!response.ok) {
                 throw new Error(
-                    data.message || "Failed to load requests"
+                    data.message || "Failed to load time off requests"
                 );
             }
 
-            setRequests(data.leaves || data.requests || []);
+            setRequests(data.requests || []);
 
         } catch (err) {
+            console.error("TIME OFF ERROR:", err);
             setError(err.message);
         } finally {
             setLoading(false);
@@ -44,31 +45,25 @@ function HRTimeoff() {
         loadRequests();
     }, []);
 
-    const reviewRequest = async (id, status) => {
-        const comment = window.prompt(
-            `Enter a review comment for this ${status.toLowerCase()} request:`
-        );
-
-        if (comment === null) {
-            return;
-        }
-
+    const updateRequest = async (id, action) => {
         try {
             setProcessingId(id);
             setError("");
             setMessage("");
 
             const response = await fetch(
-                `http://localhost:3000/api/timeoff/${id}/review`,
+                `http://localhost:3000/api/timeoff/${id}/${action}`,
                 {
                     method: "PUT",
                     headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`
+                        Authorization: `Bearer ${token}`,
+                        "Content-Type": "application/json"
                     },
                     body: JSON.stringify({
-                        status,
-                        reviewComment: comment
+                        comment:
+                            action === "approve"
+                                ? "Approved by HR"
+                                : "Rejected by HR"
                     })
                 }
             );
@@ -77,46 +72,47 @@ function HRTimeoff() {
 
             if (!response.ok) {
                 throw new Error(
-                    data.message || "Failed to review request"
+                    data.message || `Failed to ${action} request`
                 );
             }
 
             setMessage(
-                `Leave request ${status.toLowerCase()} successfully.`
+                action === "approve"
+                    ? "Time off request approved."
+                    : "Time off request rejected."
             );
 
             await loadRequests();
 
         } catch (err) {
+            console.error("UPDATE TIME OFF ERROR:", err);
             setError(err.message);
         } finally {
             setProcessingId(null);
         }
     };
 
-    const formatDate = (date) => {
-        if (!date) return "-";
+    const getStatusClass = (status) => {
+        if (status === "APPROVED") {
+            return "status-approved";
+        }
 
-        return new Date(`${date}T00:00:00`)
-            .toLocaleDateString();
+        if (status === "REJECTED") {
+            return "status-rejected";
+        }
+
+        return "status-pending";
     };
 
     return (
         <div className="dashboard">
 
             <div className="page-heading">
-                <h1>Time Off Requests</h1>
-
+                <h1>Time Off</h1>
                 <p>
                     Review and manage employee leave requests.
                 </p>
             </div>
-
-            {message && (
-                <div className="timeoff-success">
-                    {message}
-                </div>
-            )}
 
             {error && (
                 <div className="error-message">
@@ -124,52 +120,42 @@ function HRTimeoff() {
                 </div>
             )}
 
+            {message && (
+                <div className="success-message">
+                    {message}
+                </div>
+            )}
+
             <div className="welcome-card">
 
-                <h2>
-                    Employee Requests
-                </h2>
+                <h2>Employee Time Off Requests</h2>
 
                 {loading ? (
-
-                    <p>
-                        Loading requests...
-                    </p>
-
+                    <p>Loading requests...</p>
                 ) : requests.length === 0 ? (
-
                     <div className="empty-state">
-
-                        <h3>
-                            No leave requests
-                        </h3>
-
+                        <h3>No time off requests</h3>
                         <p>
                             There are currently no employee
-                            time off requests.
+                            leave requests.
                         </p>
-
                     </div>
-
                 ) : (
-
                     <div className="table-container">
 
                         <table>
 
                             <thead>
-
                                 <tr>
                                     <th>Employee</th>
                                     <th>Email</th>
-                                    <th>Type</th>
-                                    <th>Start</th>
-                                    <th>End</th>
+                                    <th>Leave Type</th>
+                                    <th>Start Date</th>
+                                    <th>End Date</th>
                                     <th>Remarks</th>
                                     <th>Status</th>
                                     <th>Action</th>
                                 </tr>
-
                             </thead>
 
                             <tbody>
@@ -192,15 +178,11 @@ function HRTimeoff() {
                                         </td>
 
                                         <td>
-                                            {formatDate(
-                                                request.start_date
-                                            )}
+                                            {request.start_date}
                                         </td>
 
                                         <td>
-                                            {formatDate(
-                                                request.end_date
-                                            )}
+                                            {request.end_date}
                                         </td>
 
                                         <td>
@@ -209,9 +191,9 @@ function HRTimeoff() {
 
                                         <td>
                                             <span
-                                                className={`timeoff-status ${
-                                                    request.status?.toLowerCase()
-                                                }`}
+                                                className={getStatusClass(
+                                                    request.status
+                                                )}
                                             >
                                                 {request.status}
                                             </span>
@@ -220,50 +202,47 @@ function HRTimeoff() {
                                         <td>
 
                                             {request.status ===
-                                                "PENDING" ? (
-
-                                                <div className="hr-actions">
+                                            "PENDING" ? (
+                                                <div className="action-buttons">
 
                                                     <button
-                                                        className="success-button"
+                                                        onClick={() =>
+                                                            updateRequest(
+                                                                request.id,
+                                                                "approve"
+                                                            )
+                                                        }
                                                         disabled={
                                                             processingId ===
                                                             request.id
                                                         }
-                                                        onClick={() =>
-                                                            reviewRequest(
-                                                                request.id,
-                                                                "APPROVED"
-                                                            )
-                                                        }
                                                     >
-                                                        Approve
+                                                        {processingId ===
+                                                        request.id
+                                                            ? "Processing..."
+                                                            : "Approve"}
                                                     </button>
 
                                                     <button
-                                                        className="danger-button"
+                                                        onClick={() =>
+                                                            updateRequest(
+                                                                request.id,
+                                                                "reject"
+                                                            )
+                                                        }
                                                         disabled={
                                                             processingId ===
                                                             request.id
-                                                        }
-                                                        onClick={() =>
-                                                            reviewRequest(
-                                                                request.id,
-                                                                "REJECTED"
-                                                            )
                                                         }
                                                     >
                                                         Reject
                                                     </button>
 
                                                 </div>
-
                                             ) : (
-
                                                 <span>
                                                     Reviewed
                                                 </span>
-
                                             )}
 
                                         </td>
@@ -277,7 +256,6 @@ function HRTimeoff() {
                         </table>
 
                     </div>
-
                 )}
 
             </div>
