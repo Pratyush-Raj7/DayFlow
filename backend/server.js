@@ -1,18 +1,23 @@
+const express = require("express");
 const db = require("./database");
+const authRoutes = require("./routes/auth");
 
-console.log("Checking database tables...");
+const app = express();
+const PORT = 3000;
 
-const tables = db
-    .prepare(`
-        SELECT name
-        FROM sqlite_master
-        WHERE type = 'table'
-        ORDER BY name
-    `)
-    .all();
+app.use(express.json());
 
-console.log("Tables in database:");
+// Health check
+app.get("/api/health", (req, res) => {
+    res.json({
+        success: true,
+        message: "DayFlow API is running"
+    });
+});
 
-tables.forEach((table) => {
-    console.log("-", table.name);
+// Authentication routes
+app.use("/api/auth", authRoutes);
+
+app.listen(PORT, () => {
+    console.log(`DayFlow API running on http://localhost:${PORT}`);
 });
