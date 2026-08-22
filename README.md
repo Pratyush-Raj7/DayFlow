@@ -50,4 +50,3 @@ Built collaboratively by the DayFlow team.
 
 ### DayFlow
 
-**Every workday, perfectly aligned.**
