@@ -6,7 +6,7 @@ const authRoutes = require("./routes/auth");
 const attendanceRoutes = require("./routes/attendance");
 const timeoffRoutes = require("./routes/timeoff");
 const employeeRoutes = require("./routes/employee");
-
+const salaryRoutes = require("./routes/salary");
 const app = express();
 const PORT = 3000;
 
@@ -24,6 +24,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/attendance", attendanceRoutes);
 app.use("/api/timeoff", timeoffRoutes);
 app.use("/api/employees", employeeRoutes);
+app.use("/api/salary", salaryRoutes);
 
 app.listen(PORT, () => {
     console.log(

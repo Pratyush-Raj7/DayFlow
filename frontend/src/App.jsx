@@ -15,6 +15,8 @@ import Timeoff from "./pages/Timeoff";
 import Layout from "./components/layout";
 import HRTimeoff from "./pages/HRTimeoff";
 import HRAttendance from "./pages/HRAttendance";
+import Salary from "./pages/Salary";
+import ChangePassword from "./pages/ChangePassword";
 
 function App() {
   return (
@@ -40,8 +42,16 @@ function App() {
             element={<Employee />}
           />
           <Route
+            path="/change-password"
+            element={<ChangePassword />}
+          />
+          <Route
             path="/hr/attendance"
             element={<HRAttendance />}
+          />
+          <Route
+            path="/salary"
+            element={<Salary />}
           />
           <Route
             path="/employees/:id"
