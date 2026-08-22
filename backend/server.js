@@ -1,16 +1,17 @@
 const express = require("express");
+const cors = require("cors");
 const db = require("./database");
+
 const authRoutes = require("./routes/auth");
-const employeeRoutes = require("./routes/employee");
 const attendanceRoutes = require("./routes/attendance");
+const timeoffRoutes = require("./routes/timeoff");
 
 const app = express();
 const PORT = 3000;
 
-// Middleware
+app.use(cors());
 app.use(express.json());
 
-// Health check
 app.get("/api/health", (req, res) => {
     res.json({
         success: true,
@@ -18,16 +19,10 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// Authentication
 app.use("/api/auth", authRoutes);
-
-// Employees
-app.use("/api/employees", employeeRoutes);
-
-// Attendance
 app.use("/api/attendance", attendanceRoutes);
+app.use("/api/timeoff", timeoffRoutes);
 
-// Start server
 app.listen(PORT, () => {
     console.log(
         `DayFlow API running on http://localhost:${PORT}`

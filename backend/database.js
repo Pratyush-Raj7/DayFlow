@@ -1,6 +1,9 @@
+const path = require("path");
 const Database = require("better-sqlite3");
 
-const db = new Database("dayflow.db");
+const dbPath = path.join(__dirname, "..", "dayflow.db");
+
+const db = new Database(dbPath);
 
 db.pragma("foreign_keys = ON");
 
